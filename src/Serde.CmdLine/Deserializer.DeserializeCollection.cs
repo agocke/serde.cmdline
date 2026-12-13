@@ -32,7 +32,7 @@ internal sealed partial class Deserializer
                 }
 
                 // The current command is the top of the stack, so its options are checked too.
-                if (!_deserializer.TrySkipOption(_deserializer._commandStack.Count - 1, _deserializer._skippedOptions))
+                if (!_deserializer.TrySkipOption(_deserializer._commandStack.Count - 1))
                 {
                     throw new ArgumentSyntaxException($"Unexpected argument: '{arg}'");
                 }
@@ -41,5 +41,18 @@ internal sealed partial class Deserializer
         }
 
         public override void End(ISerdeInfo info) { }
+    }
+
+    /// <summary>
+    /// Reads the values collected for a list option, such as <c>-i a -i b</c>.
+    /// </summary>
+    private sealed class DeserializeListOption(Deserializer deserializer) : TypeDeserializerBase(deserializer)
+    {
+        private int _count = 0;
+
+        public override int TryReadIndex(ISerdeInfo info)
+            => _deserializer._listOptionValues!.Count > 0 ? _count++ : ITypeDeserializer.EndOfType;
+
+        public override void End(ISerdeInfo info) => _deserializer._listOptionValues = null;
     }
 }

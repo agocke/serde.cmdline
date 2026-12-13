@@ -129,12 +129,6 @@ public sealed partial class VariadicTests
     }
 
     [Fact]
-    public void CollectionOptionIsRejected()
-    {
-        Assert.Throws<InvalidOperationException>(() => CmdLine.ParseRaw<CollectionOptionCommand>([ "-i", "a" ]));
-    }
-
-    [Fact]
     public void HelpShowsVariadicParameter()
     {
         var help = CmdLine.GetHelpText(SerdeInfoProvider.GetDeserializeInfo<SumCommand>());
@@ -176,13 +170,6 @@ Arguments:
     {
         [CommandParameter(0, "numbers")]
         public required List<int> Numbers { get; init; }
-    }
-
-    [GenerateDeserialize]
-    private sealed partial record CollectionOptionCommand
-    {
-        [CommandOption("-i|--include")]
-        public List<string>? Include { get; init; }
     }
 
     [GenerateDeserialize]

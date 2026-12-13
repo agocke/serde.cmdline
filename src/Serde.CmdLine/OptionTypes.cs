@@ -14,6 +14,10 @@ internal enum FieldKind
     /// </summary>
     Option,
     /// <summary>
+    /// A list option matched. Its value is collected, and the list is read once the args run out.
+    /// </summary>
+    ListOption,
+    /// <summary>
     /// A subcommand field matched (requires incrementing arg index)
     /// </summary>
     SubCommand,
@@ -27,11 +31,19 @@ internal enum FieldKind
     Parameter
 }
 
+// IsList: the option is a collection. Each occurrence adds a value, and the values are read
+// together once the args run out.
 internal record struct Option(
     ImmutableArray<string> FlagNames,
     int FieldIndex,
-    bool HasArg
+    bool HasArg,
+    bool IsList
 );
+
+/// <summary>
+/// An option held back for a parent command, with its value if it takes one.
+/// </summary>
+internal record struct SkippedOption(string Flag, string? Value);
 
 internal record struct SubCommand(string Name, int FieldIndex);
 

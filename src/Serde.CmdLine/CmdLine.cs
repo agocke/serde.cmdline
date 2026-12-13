@@ -213,7 +213,7 @@ public static class CmdLine
     public static string GetHelpText(ISerdeInfo rootInfo, ISerdeInfo targetInfo, bool includeHelp = false)
     {
         var args = new List<(string Name, string? Description)>();
-        var options = new List<(string[] Patterns, string? Name, string? Description, bool Required)>();
+        var options = new List<(string[] Patterns, string? Name, string? Description, bool Required, bool Repeated)>();
         string? commandsName = null;
         var commands = new List<(string Name, string? Summary, string? Description)>();
         for (int fieldIndex = 0; fieldIndex < targetInfo.FieldCount; fieldIndex++)
@@ -232,6 +232,8 @@ public static class CmdLine
                     // Consider boolean fields (nullable or with an initializer) as flag options.
 #pragma warning disable SerdeExperimentalFieldInfo
                     var fieldInfo = targetInfo.GetFieldInfo(fieldIndex);
+                    var unwrapped = fieldInfo.Kind == InfoKind.Nullable ? fieldInfo.GetFieldInfo(0) : fieldInfo;
+                    var repeated = unwrapped.Kind == InfoKind.List;
 
                     var optionName = fieldInfo.PrimitiveKind is PrimitiveKind.Bool
                         || (fieldInfo.Kind == InfoKind.Nullable && fieldInfo.GetFieldInfo(0).PrimitiveKind is PrimitiveKind.Bool)
@@ -239,7 +241,7 @@ public static class CmdLine
                         ? null
                         : $"<{targetInfo.GetFieldStringName(fieldIndex)}>";
                     string? desc = GetDescription(namedArgs);
-                    options.Add((flagNames.Split('|'), optionName, desc, IsRequired(attrs)));
+                    options.Add((flagNames.Split('|'), optionName, desc, IsRequired(attrs), repeated));
                 }
                 else if (attr is { AttributeType: { Name: nameof(CommandParameterAttribute) },
                                ConstructorArguments: [ { Value: int paramIndex }, { Value: string paramName } ],
@@ -351,7 +353,7 @@ public static class CmdLine
         // -h or --help option is already describing the built-in one.
         if (includeHelp && !options.Any(o => o.Patterns.Any(p => p is "-h" or "--help")))
         {
-            options.Add((new[] { "-h", "--help" }, null, "Show help information.", false));
+            options.Add((new[] { "-h", "--help" }, null, "Show help information.", false, false));
         }
 
         const string Indent = "    ";
@@ -376,7 +378,7 @@ Arguments:
             ? $"""
 Options:
 {Indent + string.Join(Environment.NewLine + Indent,
-    options.Select(o => $"{string.Join(", ", o.Patterns)}{o.Name?.Map(n => "  " + n) ?? "" }{o.Description?.Prepend("  ") ?? ""}"))}
+    options.Select(o => $"{string.Join(", ", o.Patterns)}{o.Name?.Map(n => "  " + n + (o.Repeated ? "..." : "")) ?? "" }{o.Description?.Prepend("  ") ?? ""}"))}
 """
             : "";
 
@@ -386,9 +388,11 @@ Options:
                 {
                     var usage = $"{string.Join(" | ", o.Patterns)}{o.Name?.Map(n => " " + n) ?? "" }";
                     // Required options aren't bracketed, but alternatives still need grouping.
-                    return o.Required
+                    usage = o.Required
                         ? o.Patterns.Length > 1 ? $"({usage})" : usage
                         : $"[{usage}]";
+                    // A repeated option can be given more than once.
+                    return o.Repeated ? usage + "..." : usage;
                 }))
             : "";
 
