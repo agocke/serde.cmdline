@@ -32,7 +32,7 @@ internal sealed partial class Deserializer
                 }
 
                 // The current command is the top of the stack, so its options are checked too.
-                if (!_deserializer.TrySkipOption(_deserializer._commandStack.Count - 1, _deserializer._skippedOptions))
+                if (!_deserializer.TrySkipOption(_deserializer._commandStack.Count - 1))
                 {
                     throw new ArgumentSyntaxException($"Unexpected argument: '{arg}'");
                 }

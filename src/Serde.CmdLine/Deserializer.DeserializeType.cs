@@ -13,7 +13,6 @@ internal sealed partial class Deserializer
         Command _command
     ) : TypeDeserializerBase(deserializer)
     {
-        private readonly List<string> _skippedOptions = new();
         // Values of list options, by field index. They're collected as the options appear and
         // read once the args run out, so every occurrence ends up in one list. Created on first use.
         private Dictionary<int, Queue<string>>? _pendingListValues;
@@ -85,7 +84,7 @@ internal sealed partial class Deserializer
                 // field belongs to the parent type, so record it for the parent to read later.
                 // N.B. The top of the stack is the current command
                 if (_deserializer.IsOption(arg)
-                    && _deserializer.TrySkipOption(_deserializer._commandStack.Count - 2, _skippedOptions))
+                    && _deserializer.TrySkipOption(_deserializer._commandStack.Count - 2))
                 {
                     continue;
                 }
@@ -97,24 +96,23 @@ internal sealed partial class Deserializer
 
         private int CheckSkippedOptions()
         {
-            // Before we leave we need to check all skipped options, then add any skipped options
-            // we've recorded to the parent deserializer.
+            // Before we leave we need to read our own skipped options. The rest are left for the
+            // parent.
             var skippedOptions = _deserializer._skippedOptions;
             for (int skipIndex = 0; skipIndex < skippedOptions.Count; skipIndex++)
             {
                 var skipped = skippedOptions[skipIndex];
-                if (CheckOptions(_command, skipped) is {} opt)
+                if (CheckOptions(_command, skipped.Flag) is {} opt)
                 {
                     skippedOptions.RemoveAt(skipIndex);
                     if (opt.IsList)
                     {
-                        // The value follows the flag. Collect it and keep looking.
-                        AddListOptionValue(opt.FieldIndex, skippedOptions[skipIndex]);
-                        skippedOptions.RemoveAt(skipIndex);
+                        // Collect the value and keep looking.
+                        AddListOptionValue(opt.FieldIndex, skipped.Value!);
                         skipIndex--;
                         continue;
                     }
-                    _deserializer._skipIndex = skipIndex;
+                    _deserializer._skippedValue = skipped.Value;
                     return opt.FieldIndex;
                 }
             }
@@ -129,8 +127,6 @@ internal sealed partial class Deserializer
                     }
                 }
             }
-            _deserializer._skippedOptions.AddRange(_skippedOptions);
-            _skippedOptions.Clear();
             return ITypeDeserializer.EndOfType;
         }
 
@@ -246,7 +242,12 @@ internal sealed partial class Deserializer
                             fieldInfo = fieldInfo.GetFieldInfo(0);
                         }
                         var isList = fieldInfo.Kind == InfoKind.List;
-                        if (isList && fieldInfo.GetFieldInfo(0).PrimitiveKind is PrimitiveKind.Bool)
+                        var elemInfo = isList ? fieldInfo.GetFieldInfo(0) : null;
+                        if (elemInfo?.Kind == InfoKind.Nullable)
+                        {
+                            elemInfo = elemInfo.GetFieldInfo(0);
+                        }
+                        if (elemInfo?.PrimitiveKind is PrimitiveKind.Bool)
                         {
                             throw new InvalidOperationException(
                                 $"Option '{flagNames}' is a collection of bool. Flags can't be repeated."

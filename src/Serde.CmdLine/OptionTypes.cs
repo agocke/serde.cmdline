@@ -40,6 +40,11 @@ internal record struct Option(
     bool IsList
 );
 
+/// <summary>
+/// An option held back for a parent command, with its value if it takes one.
+/// </summary>
+internal record struct SkippedOption(string Flag, string? Value);
+
 internal record struct SubCommand(string Name, int FieldIndex);
 
 internal record struct CommandGroup(

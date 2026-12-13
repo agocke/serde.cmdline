@@ -16,10 +16,11 @@ internal sealed partial class Deserializer(string[] args, bool handleHelp) : IDe
     // We keep a stack of commands so nested commands can check parent options.
     private readonly List<Command> _commandStack = new();
     // We keep a list of skipped options because options from parent commands are inherited by
-    // subcommands.
-    private readonly List<string> _skippedOptions = new();
+    // subcommands. They're kept in command-line order, so repeated values stay in order.
+    private readonly List<SkippedOption> _skippedOptions = new();
     private bool _checkingSkipped = false;
-    private int _skipIndex = -1;
+    // The value of the skipped option being read, if any.
+    private string? _skippedValue = null;
     // Set once "--" is seen. After that, every arg is a parameter, as in getopt.
     private bool _endOfOptions = false;
     // The values of the list option being read, if any. Values are read from here first.
@@ -73,10 +74,10 @@ internal sealed partial class Deserializer(string[] args, bool handleHelp) : IDe
     /// <summary>
     /// Check whether the current arg is an option of the command at <paramref name="depth"/> in
     /// the command stack, or of any of its parents. If so, record the option and its value in
-    /// <paramref name="skipped"/> and advance past them. The value can't be parsed yet because the
-    /// field belongs to a type that isn't being read right now.
+    /// <see cref="_skippedOptions"/> and advance past them. The value can't be parsed yet because
+    /// the field belongs to a type that isn't being read right now.
     /// </summary>
-    private bool TrySkipOption(int depth, List<string> skipped)
+    private bool TrySkipOption(int depth)
     {
         var arg = _args[_argIndex];
         for (int ci = depth; ci >= 0; ci--)
@@ -89,14 +90,10 @@ internal sealed partial class Deserializer(string[] args, bool handleHelp) : IDe
                     {
                         throw new ArgumentSyntaxException($"Option '{arg}' requires a value.");
                     }
-                    skipped.Add(arg);
-                    _argIndex++;
-                    // If this is not a bool flag, we need to skip the next arg as well
-                    if (option.HasArg)
-                    {
-                        skipped.Add(_args[_argIndex]);
-                        _argIndex++;
-                    }
+                    // If this is not a bool flag, the next arg is its value
+                    string? value = option.HasArg ? _args[_argIndex + 1] : null;
+                    _skippedOptions.Add(new SkippedOption(arg, value));
+                    _argIndex += option.HasArg ? 2 : 1;
                     return true;
                 }
             }
@@ -125,11 +122,10 @@ internal sealed partial class Deserializer(string[] args, bool handleHelp) : IDe
         {
             return _listOptionValues.Dequeue();
         }
-        if (_checkingSkipped)
+        if (_skippedValue is not null)
         {
-            var str = _skippedOptions[_skipIndex];
-            _skippedOptions.RemoveAt(_skipIndex);
-            _skipIndex = -1;
+            var str = _skippedValue;
+            _skippedValue = null;
             return str;
         }
         else
@@ -183,7 +179,7 @@ internal sealed partial class Deserializer(string[] args, bool handleHelp) : IDe
     {
         if (_skippedOptions.Count > 0)
         {
-            throw new ArgumentSyntaxException($"Unexpected argument: '{_skippedOptions[0]}'");
+            throw new ArgumentSyntaxException($"Unexpected argument: '{_skippedOptions[0].Flag}'");
         }
     }
 

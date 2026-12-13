@@ -113,6 +113,47 @@ public sealed partial class RepeatedOptionTests
     }
 
     [Fact]
+    public void ParentOptionBeforeAndInsideSubCommandVariadic()
+    {
+        // The first -D is held by Add's loop, the second by its variadic parameter. Both must
+        // reach TopCommand in command-line order.
+        string[] testArgs = [ "add", "-D", "a", "a.txt", "-D", "b" ];
+        var cmd = CmdLine.ParseRaw<TopCommand>(testArgs);
+        Assert.Equal([ "a", "b" ], cmd.Defines);
+        var add = Assert.IsType<SubCommand.Add>(cmd.SubCommand);
+        Assert.Equal([ "a.txt" ], add.Files);
+    }
+
+    [Fact]
+    public void ParentOptionValueLooksLikeChildListOption()
+    {
+        // "-i" is the value of the parent's -o, not Add's -i.
+        string[] testArgs = [ "add", "a.txt", "-o", "-i" ];
+        var cmd = CmdLine.ParseRaw<TopCommand>(testArgs);
+        Assert.Equal("-i", cmd.Output);
+        var add = Assert.IsType<SubCommand.Add>(cmd.SubCommand);
+        Assert.Empty(add.Includes);
+        Assert.Equal([ "a.txt" ], add.Files);
+    }
+
+    [Fact]
+    public void ParentOptionValueLooksLikeChildOption()
+    {
+        // "-f" is the value of the parent's -o, not Add's -f.
+        string[] testArgs = [ "add", "a.txt", "-o", "-f" ];
+        var cmd = CmdLine.ParseRaw<TopCommand>(testArgs);
+        Assert.Equal("-f", cmd.Output);
+        var add = Assert.IsType<SubCommand.Add>(cmd.SubCommand);
+        Assert.False(add.Force);
+    }
+
+    [Fact]
+    public void NullableBoolCollectionIsRejected()
+    {
+        Assert.Throws<InvalidOperationException>(() => CmdLine.ParseRaw<NullableBoolListCommand>([ "-v", "x" ]));
+    }
+
+    [Fact]
     public void BoolCollectionIsRejected()
     {
         Assert.Throws<InvalidOperationException>(() => CmdLine.ParseRaw<BoolListCommand>([ "-v" ]));
@@ -187,10 +228,20 @@ Options:
     }
 
     [GenerateDeserialize]
+    private sealed partial record NullableBoolListCommand
+    {
+        [CommandOption("-v")]
+        public List<bool?>? Verbose { get; init; }
+    }
+
+    [GenerateDeserialize]
     private sealed partial record TopCommand
     {
         [CommandOption("-D|--define")]
         public List<string> Defines { get; init; } = [];
+
+        [CommandOption("-o|--output")]
+        public string? Output { get; init; }
 
         [CommandGroup("command")]
         public SubCommand? SubCommand { get; init; }
@@ -211,6 +262,12 @@ Options:
         [Command("add")]
         public sealed partial record Add : SubCommand
         {
+            [CommandOption("-i|--include")]
+            public List<string> Includes { get; init; } = [];
+
+            [CommandOption("-f|--force")]
+            public bool Force { get; init; } = false;
+
             [CommandParameter(0, "files")]
             public required List<string> Files { get; init; }
         }
