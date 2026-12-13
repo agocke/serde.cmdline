@@ -15,7 +15,11 @@ namespace Serde.CmdLine;
 /// </para>
 /// <para>
 /// An option is optional if its type is nullable or it has an initializer, and required otherwise.
-/// Collection types aren't supported for options yet.
+/// </para>
+/// <para>
+/// An option with a collection type, such as <c>List&lt;string&gt;</c>, can be repeated. Each
+/// occurrence adds a value, so <c>-f a -f b</c> gives <c>[a, b]</c>. It can't be a collection of
+/// <see cref="bool"/>.
 /// </para>
 /// </remarks>
 /// <param name="flagNames">

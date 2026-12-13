@@ -14,6 +14,9 @@ internal sealed partial class Deserializer
     ) : TypeDeserializerBase(deserializer)
     {
         private readonly List<string> _skippedOptions = new();
+        // Values of list options, by field index. They're collected as the options appear and
+        // read once the args run out, so every occurrence ends up in one list.
+        private readonly Dictionary<int, List<string>> _listOptionValues = new();
 
         public override void End(ISerdeInfo info)
         {
@@ -51,6 +54,17 @@ internal sealed partial class Deserializer
                 }
 
                 var arg = args[argIndex];
+                if (_deserializer.IsOption(arg) && CheckOptions(_command, arg) is { IsList: true } listOpt)
+                {
+                    if (argIndex + 1 == args.Length)
+                    {
+                        throw new ArgumentSyntaxException($"Option '{arg}' requires a value.");
+                    }
+                    AddListOptionValue(listOpt, args[argIndex + 1]);
+                    argIndex += 2;
+                    continue;
+                }
+
                 var (fieldIndex, fieldKind) = CheckFields(arg);
                 if (fieldIndex >= 0)
                 {
@@ -86,19 +100,44 @@ internal sealed partial class Deserializer
         {
             // Before we leave we need to check all skipped options, then add any skipped options
             // we've recorded to the parent deserializer.
-            for (int skipIndex = 0; skipIndex < _deserializer._skippedOptions.Count; skipIndex++)
+            var skippedOptions = _deserializer._skippedOptions;
+            for (int skipIndex = 0; skipIndex < skippedOptions.Count; skipIndex++)
             {
-                var skipped = _deserializer._skippedOptions[skipIndex];
+                var skipped = skippedOptions[skipIndex];
                 if (CheckOptions(_command, skipped) is {} opt)
                 {
-                    _deserializer._skippedOptions.RemoveAt(skipIndex);
+                    skippedOptions.RemoveAt(skipIndex);
+                    if (opt.IsList)
+                    {
+                        // The value follows the flag. Collect it and keep looking.
+                        AddListOptionValue(opt, skippedOptions[skipIndex]);
+                        skippedOptions.RemoveAt(skipIndex);
+                        skipIndex--;
+                        continue;
+                    }
                     _deserializer._skipIndex = skipIndex;
                     return opt.FieldIndex;
                 }
             }
+            foreach (var (fieldIndex, values) in _listOptionValues)
+            {
+                _listOptionValues.Remove(fieldIndex);
+                _deserializer._listOptionValues = values;
+                return fieldIndex;
+            }
             _deserializer._skippedOptions.AddRange(_skippedOptions);
             _skippedOptions.Clear();
             return ITypeDeserializer.EndOfType;
+        }
+
+        private void AddListOptionValue(Option opt, string value)
+        {
+            if (!_listOptionValues.TryGetValue(opt.FieldIndex, out var values))
+            {
+                values = new List<string>();
+                _listOptionValues.Add(opt.FieldIndex, values);
+            }
+            values.Add(value);
         }
 
         /// <summary>
@@ -197,15 +236,16 @@ internal sealed partial class Deserializer
                             // Unwrap nullable if present
                             fieldInfo = fieldInfo.GetFieldInfo(0);
                         }
-                        if (fieldInfo.Kind == InfoKind.List)
+                        var isList = fieldInfo.Kind == InfoKind.List;
+                        if (isList && fieldInfo.GetFieldInfo(0).PrimitiveKind is PrimitiveKind.Bool)
                         {
                             throw new InvalidOperationException(
-                                $"Option '{flagNames}' is a collection. Only parameters can be collections."
+                                $"Option '{flagNames}' is a collection of bool. Flags can't be repeated."
                             );
                         }
-                        var hasArg = fieldInfo.Name == "bool" ? false : true;
+                        var hasArg = isList || fieldInfo.PrimitiveKind is not PrimitiveKind.Bool;
 #pragma warning restore SerdeExperimentalFieldInfo // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-                        options.Add(new Option(flagNamesArray.ToImmutableArray(), fieldIndex, hasArg));
+                        options.Add(new Option(flagNamesArray.ToImmutableArray(), fieldIndex, hasArg, isList));
                     }
                     else if (attr is
                         {

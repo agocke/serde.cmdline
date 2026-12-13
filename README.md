@@ -152,13 +152,15 @@ This example is kept in sync with `test/Serde.CmdLine.Test/ReadmeExampleTests.cs
 - **Parameters** (`[CommandParameter]`) are positional, in ordinal order. A collection parameter,
   such as `List<string>`, takes every remaining positional argument and must be the last one.
 - **Optional or required:** a member is optional if its type is nullable or it has an initializer,
-  and required otherwise. An optional collection parameter can default to empty with `= [];`.
+  and required otherwise. An optional collection can default to empty with `= [];`.
 - **Subcommands** (`[CommandGroup]`) are cases of an abstract record with a private constructor,
   each named with `[Command]`. A command can't have both parameters and subcommands.
 - **`--`** ends option parsing. Every argument after it is a parameter, even if it starts with `-`.
 - **`-h` and `--help`** show help for the command they appear in.
-
-Options can't be collections yet, so `--include a --include b` isn't supported ([#47](https://github.com/serdedotnet/serde.cmdline/issues/47)).
+- **Repeated options:** an option with a collection type, such as `List<string>`, can be given
+  more than once, and each occurrence adds a value: `-f key=value -f key2=value2` gives
+  `[key=value, key2=value2]`. Like other options, the occurrences can appear anywhere, even on
+  both sides of a subcommand.
 
 ## Hidden commands and options
 

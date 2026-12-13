@@ -42,4 +42,22 @@ internal sealed partial class Deserializer
 
         public override void End(ISerdeInfo info) { }
     }
+
+    /// <summary>
+    /// Reads the values collected for a list option, such as <c>-i a -i b</c>.
+    /// </summary>
+    private sealed class DeserializeListOption(Deserializer deserializer) : TypeDeserializerBase(deserializer)
+    {
+        public override int TryReadIndex(ISerdeInfo info)
+        {
+            var index = _deserializer._listOptionIndex;
+            return index < _deserializer._listOptionValues!.Count ? index : ITypeDeserializer.EndOfType;
+        }
+
+        public override void End(ISerdeInfo info)
+        {
+            _deserializer._listOptionValues = null;
+            _deserializer._listOptionIndex = 0;
+        }
+    }
 }

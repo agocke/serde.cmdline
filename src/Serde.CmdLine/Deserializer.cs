@@ -22,6 +22,9 @@ internal sealed partial class Deserializer(string[] args, bool handleHelp) : IDe
     private int _skipIndex = -1;
     // Set once "--" is seen. After that, every arg is a parameter, as in getopt.
     private bool _endOfOptions = false;
+    // The values of the list option being read, if any. Values are read from here first.
+    private List<string>? _listOptionValues = null;
+    private int _listOptionIndex = 0;
 
     public IReadOnlyList<ISerdeInfo> HelpInfos => _helpInfos;
 
@@ -29,7 +32,11 @@ internal sealed partial class Deserializer(string[] args, bool handleHelp) : IDe
     {
         if (typeInfo.Kind == InfoKind.List)
         {
-            // Only variadic parameters are collections, so the list belongs to the current command.
+            if (_listOptionValues is not null)
+            {
+                return new DeserializeListOption(this);
+            }
+            // Otherwise this is a variadic parameter, which belongs to the current command.
             return new DeserializeCollection(this, _commandStack[^1]);
         }
         var cmd = DeserializeType.ParseCommand(typeInfo);
@@ -115,6 +122,10 @@ internal sealed partial class Deserializer(string[] args, bool handleHelp) : IDe
 
     public string ReadString()
     {
+        if (_listOptionValues is not null)
+        {
+            return _listOptionValues[_listOptionIndex++];
+        }
         if (_checkingSkipped)
         {
             var str = _skippedOptions[_skipIndex];

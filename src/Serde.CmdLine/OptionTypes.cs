@@ -27,10 +27,13 @@ internal enum FieldKind
     Parameter
 }
 
+// IsList: the option is a collection. Each occurrence adds a value, and the values are read
+// together once the args run out.
 internal record struct Option(
     ImmutableArray<string> FlagNames,
     int FieldIndex,
-    bool HasArg
+    bool HasArg,
+    bool IsList
 );
 
 internal record struct SubCommand(string Name, int FieldIndex);
