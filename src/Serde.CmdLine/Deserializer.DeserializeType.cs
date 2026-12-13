@@ -15,8 +15,8 @@ internal sealed partial class Deserializer
     {
         private readonly List<string> _skippedOptions = new();
         // Values of list options, by field index. They're collected as the options appear and
-        // read once the args run out, so every occurrence ends up in one list.
-        private readonly Dictionary<int, List<string>> _listOptionValues = new();
+        // read once the args run out, so every occurrence ends up in one list. Created on first use.
+        private Dictionary<int, Queue<string>>? _pendingListValues;
 
         public override void End(ISerdeInfo info)
         {
@@ -54,18 +54,17 @@ internal sealed partial class Deserializer
                 }
 
                 var arg = args[argIndex];
-                if (_deserializer.IsOption(arg) && CheckOptions(_command, arg) is { IsList: true } listOpt)
+                var (fieldIndex, fieldKind) = CheckFields(arg);
+                if (fieldKind == FieldKind.ListOption)
                 {
                     if (argIndex + 1 == args.Length)
                     {
                         throw new ArgumentSyntaxException($"Option '{arg}' requires a value.");
                     }
-                    AddListOptionValue(listOpt, args[argIndex + 1]);
+                    AddListOptionValue(fieldIndex, args[argIndex + 1]);
                     argIndex += 2;
                     continue;
                 }
-
-                var (fieldIndex, fieldKind) = CheckFields(arg);
                 if (fieldIndex >= 0)
                 {
                     // Increment indices based on field type
@@ -110,7 +109,7 @@ internal sealed partial class Deserializer
                     if (opt.IsList)
                     {
                         // The value follows the flag. Collect it and keep looking.
-                        AddListOptionValue(opt, skippedOptions[skipIndex]);
+                        AddListOptionValue(opt.FieldIndex, skippedOptions[skipIndex]);
                         skippedOptions.RemoveAt(skipIndex);
                         skipIndex--;
                         continue;
@@ -119,25 +118,31 @@ internal sealed partial class Deserializer
                     return opt.FieldIndex;
                 }
             }
-            foreach (var (fieldIndex, values) in _listOptionValues)
+            if (_pendingListValues is { Count: > 0 })
             {
-                _listOptionValues.Remove(fieldIndex);
-                _deserializer._listOptionValues = values;
-                return fieldIndex;
+                foreach (var opt in _command.Options)
+                {
+                    if (_pendingListValues.Remove(opt.FieldIndex, out var values))
+                    {
+                        _deserializer._listOptionValues = values;
+                        return opt.FieldIndex;
+                    }
+                }
             }
             _deserializer._skippedOptions.AddRange(_skippedOptions);
             _skippedOptions.Clear();
             return ITypeDeserializer.EndOfType;
         }
 
-        private void AddListOptionValue(Option opt, string value)
+        private void AddListOptionValue(int fieldIndex, string value)
         {
-            if (!_listOptionValues.TryGetValue(opt.FieldIndex, out var values))
+            _pendingListValues ??= new();
+            if (!_pendingListValues.TryGetValue(fieldIndex, out var values))
             {
-                values = new List<string>();
-                _listOptionValues.Add(opt.FieldIndex, values);
+                values = new Queue<string>();
+                _pendingListValues.Add(fieldIndex, values);
             }
-            values.Add(value);
+            values.Enqueue(value);
         }
 
         /// <summary>
@@ -169,8 +174,12 @@ internal sealed partial class Deserializer
 
             if (_deserializer.IsOption(arg))
             {
-                var fieldIndex = CheckOptions(cmd, arg)?.FieldIndex ?? -1;
-                return (fieldIndex, fieldIndex >= 0 ? FieldKind.Option : FieldKind.None);
+                return CheckOptions(cmd, arg) switch
+                {
+                    { IsList: true } opt => (opt.FieldIndex, FieldKind.ListOption),
+                    { } opt => (opt.FieldIndex, FieldKind.Option),
+                    null => (-1, FieldKind.None),
+                };
             }
 
             // Check for command group matches

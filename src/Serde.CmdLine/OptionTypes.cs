@@ -14,6 +14,10 @@ internal enum FieldKind
     /// </summary>
     Option,
     /// <summary>
+    /// A list option matched. Its value is collected, and the list is read once the args run out.
+    /// </summary>
+    ListOption,
+    /// <summary>
     /// A subcommand field matched (requires incrementing arg index)
     /// </summary>
     SubCommand,

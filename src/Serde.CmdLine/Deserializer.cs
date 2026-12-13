@@ -23,8 +23,7 @@ internal sealed partial class Deserializer(string[] args, bool handleHelp) : IDe
     // Set once "--" is seen. After that, every arg is a parameter, as in getopt.
     private bool _endOfOptions = false;
     // The values of the list option being read, if any. Values are read from here first.
-    private List<string>? _listOptionValues = null;
-    private int _listOptionIndex = 0;
+    private Queue<string>? _listOptionValues = null;
 
     public IReadOnlyList<ISerdeInfo> HelpInfos => _helpInfos;
 
@@ -124,7 +123,7 @@ internal sealed partial class Deserializer(string[] args, bool handleHelp) : IDe
     {
         if (_listOptionValues is not null)
         {
-            return _listOptionValues[_listOptionIndex++];
+            return _listOptionValues.Dequeue();
         }
         if (_checkingSkipped)
         {

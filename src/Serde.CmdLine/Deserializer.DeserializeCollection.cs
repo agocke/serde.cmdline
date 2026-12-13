@@ -48,16 +48,11 @@ internal sealed partial class Deserializer
     /// </summary>
     private sealed class DeserializeListOption(Deserializer deserializer) : TypeDeserializerBase(deserializer)
     {
-        public override int TryReadIndex(ISerdeInfo info)
-        {
-            var index = _deserializer._listOptionIndex;
-            return index < _deserializer._listOptionValues!.Count ? index : ITypeDeserializer.EndOfType;
-        }
+        private int _count = 0;
 
-        public override void End(ISerdeInfo info)
-        {
-            _deserializer._listOptionValues = null;
-            _deserializer._listOptionIndex = 0;
-        }
+        public override int TryReadIndex(ISerdeInfo info)
+            => _deserializer._listOptionValues!.Count > 0 ? _count++ : ITypeDeserializer.EndOfType;
+
+        public override void End(ISerdeInfo info) => _deserializer._listOptionValues = null;
     }
 }
